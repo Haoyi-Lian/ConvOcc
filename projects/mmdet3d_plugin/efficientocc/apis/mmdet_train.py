@@ -33,6 +33,43 @@ def custom_train_detector(model,
                    timestamp=None,
                    eval_model=None,
                    meta=None):
+    
+    
+    def force_fp32_and_disable_auto_fp16(model):
+    # model 可能是 MMDistributedDataParallel / MMDataParallel
+        m = model.module if hasattr(model, 'module') else model
+
+    # 关键：关掉 auto_fp16 的开关
+        if hasattr(m, 'fp16_enabled'):
+            m.fp16_enabled = False
+
+        for mod in m.modules():
+            if hasattr(mod, 'fp16_enabled'):
+                mod.fp16_enabled = False
+
+    # 关键：保证参数是 fp32
+        m.float()
+
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
     logger = get_root_logger(cfg.log_level)
 
     # prepare data loaders
@@ -89,6 +126,34 @@ def custom_train_detector(model,
         if eval_model is not None:
             eval_model = MMDataParallel(
                 eval_model.cuda(cfg.gpu_ids[0]), device_ids=cfg.gpu_ids)
+            
+            
+    
+    
+    
+    
+    
+    
+    
+    force_fp32_and_disable_auto_fp16(model)
+    if eval_model is not None:
+        force_fp32_and_disable_auto_fp16(eval_model)
+  
+                
+                
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
 
 
     # build runner
@@ -127,7 +192,54 @@ def custom_train_detector(model,
 
     # an ugly workaround to make .log and .log.json filenames the same
     runner.timestamp = timestamp
+    
+    
+    
+    
+    
+    
+    def force_fp32(model):
+    # model 可能是 MMDistributedDataParallel 包装
+        m = model.module if hasattr(model, 'module') else model
+    # 关掉所有 auto_fp16 开关
+        for mod in m.modules():
+            if hasattr(mod, 'fp16_enabled'):
+                mod.fp16_enabled = False
+    # 强制模型参数回到 float32
+        m.float()
 
+# 如果你想彻底禁用 fp16（不管 cfg 里写啥）
+    force_fp32(model)
+    if eval_model is not None:
+        force_fp32(eval_model)
+
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
     # fp16 setting
     fp16_cfg = cfg.get('fp16', None)
     if fp16_cfg is not None:
@@ -196,5 +308,40 @@ def custom_train_detector(model,
         runner.resume(cfg.resume_from)
     elif cfg.load_from:
         runner.load_checkpoint(cfg.load_from)
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    def disable_auto_fp16(model):
+    # model 可能是 DDP wrapper
+        m = model.module if hasattr(model, 'module') else model
+        for mod in m.modules():
+            if hasattr(mod, 'fp16_enabled'):
+                mod.fp16_enabled = False
+        m.float()
+
+# 如果 cfg.fp16 是 None，就强制关闭 auto_fp16
+    if cfg.get('fp16', None) is None:
+        disable_auto_fp16(model)
+        if eval_model is not None:
+            disable_auto_fp16(eval_model)
+
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
     runner.run(data_loaders, cfg.workflow)
 
+    

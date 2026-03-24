@@ -19,14 +19,14 @@ img_norm_cfg = dict(mean=[123.675, 116.28, 103.53], std=[58.395, 57.12, 57.375],
 
 data_config = {
     'src_size': (900, 1600),
-    'input_size': (128, 352),#原本是256, 704，训练时是(128, 352)，验证还要调小
+    'input_size': (256, 704),
     # train-aug
-    'resize': (-0.02, 0.02),   #原本(-0.06, 0.11),
-    'crop': (-0.02, 0.02),     #原本(-0.05, 0.05),
-    'rot': (-2.0, 2.0),        #原本(-5.4, 5.4),
+    'resize': (-0.06, 0.11),   
+    'crop': (-0.05, 0.05),     
+    'rot': (-5.4, 5.4),     
     'flip': True,
     # test-aug
-    'test_input_size': (128, 352),#原本是256, 704。现在训练的时候128,352，验证的时候要改
+    'test_input_size': (256, 704),
     'test_resize': 0.0,
     'test_rotate': 0.0,
     'test_flip': False,
@@ -59,22 +59,24 @@ _dim_ = 256
 
 # -*- coding: utf-8 -*-
 
-sequential = False      #验证的时候调成False
-n_times = 1   #因为这个是全局变量，所以验证的时候也会调用到，故而验证的时候调成1
-samples_per_gpu = 1  #原本是4，但是显存会爆
+sequential = True     
+n_times = 4   
+#云服务器用四卡：
+samples_per_gpu = 1          # 单卡 1 帧
+workers_per_gpu = 4          # 读写并行，提速
 
 voxels = [
     [200, 200, 8],  # 4x
     [150, 150, 8],  # 8x
     [100, 100, 8],  # 16x
-    [28,  50,  8],  #新算的
+    #[28,  50,  8],  
 ]
 
 voxel_size = [
     [0.4, 0.4, 0.8],  # 4x
     [8 / 15, 8 / 15, 0.8],  # 8x
     [0.8, 0.8, 0.8],  # 16x
-    [1600/50/28, 900/28/28, 0.8],  # 实际步长 ≈ [1.14, 1.15, 0.8]
+    #[1600/50/28, 900/28/28, 0.8],
 ]
 
 model = dict(
@@ -85,12 +87,12 @@ model = dict(
         depth=50,
         num_stages=4,
         out_indices=(0, 1, 2, 3),
-        frozen_stages=1,#原本为1，我也暂时不知道为什么改成0
+        frozen_stages=1,
         norm_cfg=dict(type='SyncBN', requires_grad=True),
         norm_eval=True,
         init_cfg=dict(type='Pretrained', checkpoint='torchvision://resnet50'),
         style='pytorch',
-        with_cp=True,   # 👈 新增：梯度检查点，省显存
+        #with_cp=False,  
     ),
     neck=dict(
         type='FPN',
@@ -99,11 +101,8 @@ model = dict(
         out_channels=64,
         num_outs=4
         ),
-    #neck_fuse=dict(in_channels=[256, 192, 128], out_channels=[64, 64, 64]),
-    neck_fuse=dict(
-        in_channels=[64, 64, 64, 64], 
-        out_channels=[64, 64, 64, 64]
-        ),#把三层变成了四层
+    neck_fuse=dict(in_channels=[256, 192, 128], out_channels=[64, 64, 64]),
+    #neck_fuse=dict(in_channels=[64, 64, 64, 64], out_channels=[64, 64, 64, 64]),#把三层变成了四层
     view_transformer=dict(
         type='LSViewTransformer',
         n_voxels=voxels,
@@ -115,8 +114,8 @@ model = dict(
         out_channels=_dim_,
         num_layers=6,
         stride=1,
-        fuse=dict(out_channels=_dim_),#与实际张量不符，所以这个改成了自行判断张量
-        #fuse=dict(in_channels=64 * len(voxels) * n_times * 6 * 3, out_channels=_dim_),  # c*voxel_lvl*seq*h*fpn_lvl
+        #fuse=dict(out_channels=_dim_),
+        fuse=dict(in_channels=64 * len(voxels) * n_times * 6 * 3, out_channels=_dim_),  # c*voxel_lvl*seq*h*fpn_lvl
         norm_cfg=dict(type='SyncBN', requires_grad=True)),
     seg_head=None,
     bbox_head=dict(
@@ -163,12 +162,12 @@ test_pipeline = [
     dict(type='KittiSetOrigin', point_cloud_range=point_cloud_range),
     dict(type='NormalizeMultiviewImage', **img_norm_cfg),
     dict(type='DefaultFormatBundle3D', class_names=class_names, with_label=False),
-    dict(type='CustomCollect3D', keys=['img'])
-]
+    dict(type='CustomCollect3D', keys=['img', 'voxel_semantics', 'mask_lidar', 'mask_camera'])]#keys=['img', 'mask_camera']
+
 
 data = dict(
     samples_per_gpu=samples_per_gpu,
-    workers_per_gpu=samples_per_gpu,
+    workers_per_gpu=workers_per_gpu,
     train=dict(
         type=dataset_type,
         data_root=data_root,
@@ -224,34 +223,51 @@ data = dict(
 
 optimizer = dict(
     type='AdamW',
-    lr=2e-4,    #原本是2e-4，但是梯度范式太大了
-    eps=1e-5,     #新增
-    betas=(0.9, 0.999),   #新增
+    lr=2e-4,    
     paramwise_cfg=dict(
         custom_keys={
             'img_backbone': dict(lr_mult=0.1, decay_mult=1.0),
             'voxel_encoder.fuse': dict(lr_mult=0.01, decay_mult=1.0),  # 新加
         }),
-    weight_decay=0.01)  #原本0.01，一直过拟合稳定训练
+    weight_decay=0.01)
 #optimizer_config = dict(grad_clip=None)
-optimizer_config = dict(grad_clip=dict(max_norm=35, norm_type=2))  #梯度剪裁，原本35
+optimizer_config = dict(type='OptimizerHook', grad_clip=dict(max_norm=35, norm_type=2)) 
+
+#  new：
+fp16 = dict(loss_scale='dynamic')
+find_unused_parameters = False  #True
+
+#  new
+model_wrapper_cfg = dict(type='MMDistributedDataParallel', static_graph=True)
 
 # learning policy
 lr_config = dict(
     policy='poly',
     warmup='linear',
-    warmup_iters=3000,       #原本1000
-    warmup_ratio=1e-4,    #原本1e-6
-    power=0.9,          #原本1.0，降低衰减速度
-    min_lr=1e-6,       #设置最小学习率，防止学习率太小导致训练停滞
+    warmup_iters=1000, 
+    warmup_ratio=1e-6, 
+    power=1.0,        
+    min_lr=0,
     by_epoch=False
 )
 
-total_epochs = 30  #因为降低了学习率所以epoch增加，原本是24
-evaluation = dict(start=999, interval=999, pipeline=test_pipeline)#原本是20和1
+total_epochs = 24  
+#evaluation = dict(start=999, interval=999, pipeline=test_pipeline)
+
+evaluation = dict(
+    start=1,               
+    interval=1,             
+    save_best='mIoU',       
+    rule='greater',
+    pipeline=test_pipeline)
+
+checkpoint_config = dict(
+    interval=1,
+    max_keep_ckpts=3,      
+    save_best='mIoU')
 
 runner = dict(type='EpochBasedRunner', max_epochs=total_epochs)
-#load_from = 'ckpts/cascade_mask_rcnn_r50_fpn_coco-mstrain_3x_20e_nuim_bbox_mAP_0.5400_segm_mAP_0.4300.pth'#找不到这个文件
+#load_from = 'ckpts/cascade_mask_rcnn_r50_fpn_coco-mstrain_3x_20e_nuim_bbox_mAP_0.5400_segm_mAP_0.4300.pth'
 log_config = dict(
     interval=50,
     hooks=[
@@ -264,7 +280,7 @@ checkpoint_config = dict(interval=1, max_keep_ckpts=1)
 # fp16 settings, the loss scale is specifically tuned to avoid Nan
 fp16 = dict(loss_scale='dynamic')
 
-#新增
+#new
 find_unused_parameters = True
 
 # custom_hooks = [
@@ -280,22 +296,22 @@ find_unused_parameters = True
 
 # r50
 
-#新增
-# 为自定义模块追加 Kaiming 初始化
-# neck / neck_fuse 支持 init_cfg
+
 model['neck'].update(dict(init_cfg=dict(type='Kaiming', layer='Conv2d', distribution='normal')))
 model['neck_fuse'].update(dict(init_cfg=dict(type='Kaiming', layer='Conv2d', distribution='normal')))
 
-#新增
-#custom_hooks = [
-#    dict(type='GradDebugHook', priority='VERY_HIGH')  # 保证在梯度裁剪之前执行
-#]
 
-# ================================================================
-# 显存救急：测试阶段再降分辨率 + 开启梯度检查点
-# ================================================================
-data_config.update({
-    'test_input_size': (64, 160)   # 再砍 50 %
-})
-model['backbone'].update({'with_cp': True})
+
+
+#new
+fp16 = None
+
+# new
+model_wrapper_cfg = dict(type='MMDistributedDataParallel', static_graph=False)
+
+# new
+optimizer_config = dict(grad_clip=dict(max_norm=10, norm_type=2))  
+
+
+
 

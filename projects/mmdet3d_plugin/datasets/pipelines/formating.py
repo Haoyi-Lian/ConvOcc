@@ -37,3 +37,48 @@ class CustomDefaultFormatBundle3D(DefaultFormatBundle3D):
             to_tensor(results['gt_map_masks']), stack=True)
 
         return results
+
+#因为云服务器的问题新加了这段
+import torch
+from mmcv.parallel import DataContainer as DC
+from mmdet.datasets.builder import PIPELINES
+
+# --------------- ToTensorMultiViewImage ---------------
+@PIPELINES.register_module()
+class ToTensorMultiViewImage:
+    def __init__(self, keys, to_float32=False):
+        self.keys = keys
+        self.to_float32 = to_float32
+
+    def __call__(self, results):
+        for k in self.keys:
+            if isinstance(results[k], DC):
+                imgs = results[k].data[0]          # list[np.ndarray]
+            else:
+                imgs = results[k]                  # list[np.ndarray]
+
+            # numpy -> tensor，还在 CPU
+            outs = [torch.from_numpy(img) if isinstance(img, np.ndarray) else img
+                    for img in imgs]
+            if self.to_float32:
+                outs = [img.float() for img in outs]
+
+            # 关键：重新包回 DC，stack=True 保证 collate 时直接 concat
+            results[k] = DC(outs, stack=True, pad_dims=2)
+        return results
+
+
+# --------------- ToFP16 ---------------
+@PIPELINES.register_module()
+class ToFP16:
+    def __init__(self, keys):
+        self.keys = keys
+
+    def __call__(self, results):
+        for k in self.keys:
+            dc = results[k]                      # 一定是 DC
+            # dc.data 现在是 list[Tensor]；stack=True 时 dc.data[0] 是 (N,C,H,W)
+            outs = [img.half() for img in dc.data]
+            # 继续 stack=True，形状不变
+            results[k] = DC(outs, stack=True, pad_dims=dc._pad_dims)
+        return results

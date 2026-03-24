@@ -42,6 +42,10 @@ class ResModule2D(nn.Module):
         """
         identity = x
         x = self.conv0(x)
+        if not hasattr(self, "_dbg"):
+            print("x shape:", x.shape, "dtype:", x.dtype, "contig:", x.is_contiguous())
+            self._dbg = True
+
         x = self.conv1(x)
         x = identity + x
         x = self.activation(x)
@@ -70,8 +74,17 @@ class VoxelEncoder(nn.Module):
         #else:
             #self.fuse = None
         # 仅保存输出通道，把上面的那段注释掉了。后面 forward 再动态建卷积
-        self._fuse_out = fuse["out_channels"] if fuse is not None else None
-        self.fuse = None
+        # ✅ 固定注册 fuse 参数，保证能 load ckpt
+        if fuse is not None:
+            self.fuse = nn.Conv2d(
+                in_channels=fuse["in_channels"],
+                out_channels=fuse["out_channels"],
+                kernel_size=1,
+                bias=True
+    )
+        else:
+            self.fuse = None
+
 
         model = nn.ModuleList()
         model.append(ResModule2D(in_channels, norm_cfg))
@@ -138,10 +151,22 @@ class VoxelEncoder(nn.Module):
         #if self.fuse is not None:
             #bev_feats = self.fuse(bev_feats)
         # 把上面的那段注释掉了。第一次进来时根据实际通道数创建卷积
-        if self._fuse_out is not None and self.fuse is None:
-            in_ch = bev_feats.size(1)      # 实际通道
-            self.fuse = nn.Conv2d(in_ch, self._fuse_out, 1).to(bev_feats.device)
+        
+        
+        
+        
+        #if self._fuse_out is not None and self.fuse is None:
+            #in_ch = bev_feats.size(1)      # 实际通道
+            #self.fuse = nn.Conv2d(in_ch, self._fuse_out, 1).to(bev_feats.device)
 
+        
+        
+        
+        
+        
+        
+        
+        
         if self.fuse is not None:
             bev_feats = self.fuse(bev_feats)
         

@@ -4,6 +4,7 @@
 #  Modified by Xiaoyu Tian
 # ---------------------------------------------
 import argparse
+#import deepspeed#新增为了能在四卡4090上运行
 import os
 import os.path as osp
 import warnings
@@ -221,6 +222,18 @@ def main():
     print('🚧  Missing   :', missing)
     print('⚠️  Unexpected:', unexpected)
     #——————————————————————————————————————————
+    # 手动把模型塞进 DDP（原来被 DeepSpeed 替掉了）
+    # --------------  DDP 仅多卡时启用 --------------
+    if distributed:                      # 这一行原来就有
+        model = model.cuda()
+        model = MMDistributedDataParallel(
+            model,
+            device_ids=[torch.cuda.current_device()],
+            broadcast_buffers=False)
+    else:
+        model = model.cuda()             # 单卡直接 cuda 即可
+# ----------------------------------------------
+    
     if args.fuse_conv_bn:
         model = fuse_conv_bn(model)
     # old versions did not save class info in checkpoints, this walkaround is
@@ -240,19 +253,15 @@ def main():
         #assert False
         # model = MMDataParallel(model, device_ids=[0])
         # outputs = single_gpu_test(model, data_loader, args.show, args.show_dir)
-    if not distributed:
-        from mmcv.parallel import MMDataParallel
-        from mmdet3d.apis import single_gpu_test
-        model = MMDataParallel(model, device_ids=[0])
-        torch.cuda.empty_cache()          # 新增，每轮之前先清一次
-        outputs = single_gpu_test(model, data_loader, args.show, args.show_dir)
-    else:
-        model = MMDistributedDataParallel(
-            model.cuda(),
-            device_ids=[torch.cuda.current_device()],
-            broadcast_buffers=False)
-        outputs = custom_multi_gpu_test(model, data_loader, args.tmpdir,
-                                        args.gpu_collect)
+    #else:
+        #model = MMDistributedDataParallel(
+            #model.cuda(),
+            #device_ids=[torch.cuda.current_device()],
+            #broadcast_buffers=False)
+        #outputs = custom_multi_gpu_test(model, data_loader, args.tmpdir, args.gpu_collect)
+        
+    # 新增：单卡也强行走分布式逻辑，用 DeepSpeed 引擎
+    outputs = custom_multi_gpu_test(model, data_loader, args.tmpdir, args.gpu_collect)
 
     rank, _ = get_dist_info()
     if rank == 0:

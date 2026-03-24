@@ -25,9 +25,9 @@ class EfficientOCC(BaseDetector):
             bbox_head,
             seg_head,  # SegHead
             init_cfg=None,
-            with_cp=False,
+            with_cp=False,        
             **kwargs
-    ):
+    ): 
         super().__init__(init_cfg=init_cfg)
 
         self.backbone = build_backbone(backbone)
@@ -48,9 +48,68 @@ class EfficientOCC(BaseDetector):
 
         # checkpoint
         self.with_cp = with_cp
+        
+        
+        
+        
+        
+        
+        self.fp16_enabled = False
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
 
     def img_encoder(self, img):
-        img = img.reshape([-1] + list(img.shape)[2:])  # (bs,num_cams,C,H,W)->(bs*num_cams,C,H,W)
+        #img = img.reshape([-1] + list(img.shape)[2:])  # (bs,num_cams,C,H,W)->(bs*num_cams,C,H,W)
+        img = img.data[0]                    # 拆包
+        img = [x.cuda(non_blocking=True) for x in img]   # 搬到 GPU
+        img = torch.stack(img, dim=0)        # (N, C, H, W)
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        img = img.float()
+        #img = img.half() 
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
         x = self.backbone(img)  # (bs*num_cams,256*i,64/i,176/i),i=1,2,4,8
 
         # fuse features

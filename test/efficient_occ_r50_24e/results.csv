@@ -1,0 +1,5 @@
+others,barrier,bicycle,bus,car,construction_vehicle,motorcycle,pedestrian,traffic_cone,trailer,truck,driveable_surface,other_flat,sidewalk,terrain,manmade,vegetation,Overall,epoch
+0.0,0.33,0.0,0.0,1.06,0.0,0.0,0.0,0.07,0.0,0.03,44.47,0.86,5.85,8.11,0.59,1.49,3.7,24e/latest
+0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,3.59,0.0,0.86,11.06,0.28,3.97,1.16,24e/latest
+0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,3.59,0.0,0.86,11.06,0.28,3.97,1.16,24e/latest
+0.0,0.05,0.03,0.32,0.02,0.0,0.0,0.02,0.25,0.0,0.21,43.45,0.11,0.09,2.46,0.02,1.32,2.84,24
